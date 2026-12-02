@@ -14,7 +14,7 @@ This repository provides various files to analyse an RNA-seq dataset.
 
 # Required Packages
 The code for the initial data analysis can be found in https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/tree/main/code/Statistical_Analysis. 
-- For all files it is necessary to have [utils.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/DEA.R) and [DEA.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/utils.R).
+- For all files it is necessary to have [utils.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/DEA.R) and [DEA.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/utils.R). This is because both the "dds" and "contrasts" as calculated by _DESeq_ and _compute_contrasts_ are loaded as starting data in some of the files. 
     - It is assumed that the starting file is a count table with TAIR12 gene names for running the DEA.R file. 
 
 - For GOEnrichment [group_analysis.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/group_analysis.R) is also required.
@@ -28,12 +28,14 @@ The Count plot file generates a barplot that shows the the amount of total raw c
 The GO enrichment file uses 2 functions specified in [group_analysis.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/group_analysis.R) to filter and assign GO terms based on TAIR identifiers for biological process.
 
 ## Heatmap 
-The heatmap file supplies code that takes the initial fitted DESeq2 object and calculates the contrasts for the specified coefficients. 
+The heatmap file supplies code that takes the calculated contrasts and generates a heatmap
 - The current code generates a heatmap for all (significant) genes over time relative to the mock 
-Some additional filtering is applied. After which the optimal number of clusters is calculated based on NbClust. 
+All genes in the entire dataset will be used to generate the heatmap
+The optimal number of clusters is calculated with NbClust on the top 500 genes with most variance.
 - Important to note: NbClust provides a list of optimal cluster numbers, with the optimal number being the one selected for by the most tests. However, I have observed that "2" clusters seemed selected for the most in my dataset. I have therefore chosen to use the second most chosen optimal cluster number more often (which was 7 or 8).
 
 The optimal number of clusters can then be specified after which classical hierarchical clustering is applied to the data and a heatmap is generated.
+The heatmap is ordered based on the "direction", this being if the cluster is overall always higher, mixed or lower expressed compared to the mock. 
 
 ## PCA Plot 
 The PCA plot code provides code for generating PCA plots based on count data. 

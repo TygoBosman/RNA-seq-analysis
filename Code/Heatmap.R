@@ -2,42 +2,16 @@ library(DESeq2)
 library(pheatmap)
 library(NbClust)
 library(mclust)
+library(dendextend)
 
-dds <- readRDS("../Data/Processed/dds_fitted.rds") # directories have to be changed to your own directories
-# res <- results(dds)
-# print(res)
+contrasts <- readRDS(str_glue("../Data/PDAMP/contrasts_against_mock.rds"))
 
+# - - - Starting values - - - - - - - - -
+# grep("Pep1", names(computed_obj$results_list), value = TRUE) # Checks how the treatments are named. Specified by Pep etc.
 
-# - - Starting settings - - - - - - - - - - - -
-p_cutoff <- 1e-6
-time_numeric <- c(0.5, 2, 6, 24)
+time_levels <- c("t0.5", "t2", "t6", "t24")
+keys <- paste("T21", "Pep1", time_levels, sep = "__") # Change the treatment tested here to one of the tested treatments (flg22, Pep1, nlp24, SCOOP10)
 
-# - - Treatment vs mock effect at each timepoint at 21C - - - - - - -
-coef_by_time <- list(
-  "t0.5" = "treatment_Pep1_vs_mock", # Change the treatment tested here to one of the tested treatments (Pep1, flg22, nlp24, SCOOP10)
-  "t2"   = c("treatment_Pep1_vs_mock", "treatmentPep1.timet2"),
-  "t6"   = c("treatment_Pep1_vs_mock", "treatmentPep1.timet6"),
-  "t24"  = c("treatment_Pep1_vs_mock", "treatmentPep1.timet24")
-)
-
-
-
-# - - Something to do with contrast - - - - - - -
-bp <- BiocParallel::SnowParam(
-  workers = 6, # The amount of cores used in the calculation
-  type = "SOCK"
-)
-
-DESeq_time <- system.time({
-  res_by_time <- lapply(coef_by_time, function(coefs) {
-    DESeq2::results(
-      dds,
-      contrast = list(coefs),
-      parallel = TRUE,
-      BPPARAM = bp
-    )
-  })
-}) # Takes 11 minutes to run on 6 cores for 24,003 genes and 4 timepoints
 
 
 
@@ -56,21 +30,14 @@ rownames(padj_mat) <- rownames(res_by_time[[1]])
 colnames(lfc_mat) <- names(coef_by_time)
 colnames(padj_mat) <- names(coef_by_time)
 
-# Keep genes significant at one or more timepoints and with finite LFCs
-significant_at_any_time <- rowSums(
-  padj_mat < p_cutoff,
-  na.rm = TRUE
-) > 0
-
+# Keep genes with finite LFCs at every timepoint
 complete_lfc <- rowSums(is.finite(lfc_mat)) == ncol(lfc_mat)
-eligible <- significant_at_any_time & complete_lfc
-# sum(eligible) # 14689
 
-if (!any(eligible)) {
-  stop("No genes pass the adjusted p-value cutoff at any timepoint.")
+if (!any(complete_lfc)) {
+  stop("No genes have finite LFCs at all timepoints.")
 }
 
-lfc_eligible <- lfc_mat[eligible, , drop = FALSE]
+lfc_eligible <- lfc_mat[complete_lfc, , drop = FALSE]
 
 # Limit the input size for faster EM fitting
 gene_means <- rowMeans(lfc_eligible)
@@ -121,49 +88,126 @@ print(nb_subset$Best.nc)
 
 
 
-
-# - - hclust - - - - - - - - - - - - - - - - - - - - - -
-optimal_k <- 7 # Number of clusters used for the clustering. Use the a number specified by NbClust
+# - - Hierarchical clustering - - - - - - - - - - - - - -
+optimal_k <- 6 # depends on the data (the treatment run through NbClust). Can be changed to any number of clusters you want to test.
 
 # cluster_input: genes in rows, timepoints in columns
 x <- as.matrix(cluster_input)
 stopifnot(all(is.finite(x)))
 
-# Hierarchical clustering
 gene_dist <- dist(x, method = "euclidean")
 hc <- hclust(gene_dist, method = "ward.D2")
 
-# Cut the tree into the number of clusters suggested by NbClust
 gene_clusters <- cutree(hc, k = optimal_k)
+names(gene_clusters) <- rownames(x)
 
-# Cluster sizes and gene assignments
-# print(table(gene_clusters))
-cluster_assignments <- data.frame(
-  gene = rownames(x),
-  cluster = gene_clusters
+cluster_id <- gene_clusters[rownames(x)]
+
+
+# - - Calculate each cluster's direction - - - - - - - - -
+cluster_profiles <- aggregate(
+  as.data.frame(x),
+  by = list(cluster = as.integer(cluster_id)),
+  FUN = median
 )
 
-# - - Center colour scale at zero; use quantiles to reduce influence of outliers - - - - - - - - - -
-x <- as.matrix(cluster_input)
-lims <- quantile(as.vector(x), probs = c(0.02, 0.98), na.rm = TRUE)
+profile_matrix <- as.matrix(
+  cluster_profiles[, colnames(x), drop = FALSE]
+)
+
+cluster_profiles$direction <- apply(profile_matrix, 1, function(profile) {
+  if (all(profile > 0)) {
+    "always upregulated"
+  } else if (all(profile < 0)) {
+    "always downregulated"
+  } else {
+    "mixed"
+  }
+})
+
+# - - - Change the order of the clusters in the heatmap - - - - -
+direction_levels <- c(
+  "always upregulated",
+  "mixed",
+  "always downregulated"
+)
+
+cluster_profiles$direction <- factor(
+  cluster_profiles$direction,
+  levels = direction_levels
+)
+
+
+# - - - Order clusters by direction, then by their cluster number - - - - -
+cluster_profiles <- cluster_profiles[
+  order(cluster_profiles$direction, cluster_profiles$cluster),
+  ,
+  drop = FALSE
+]
+
+cluster_order <- cluster_profiles$cluster
+
+
+# - - Order genes by direction, then by cluster - - - - -
+tree_gene_order <- rownames(x)[hc$order] # Preserve the hierarchical tree order within each cluster
+
+ordered_genes <- unlist(
+  lapply(cluster_order, function(cl) {
+    tree_gene_order[cluster_id[tree_gene_order] == cl]
+  }),
+  use.names = FALSE
+)
+
+# - - Rotate dendrogram branches to follow the specified order - - - -
+dend <- as.dendrogram(hc)
+
+dend_ordered <- dendextend::rotate(
+  dend,
+  order = ordered_genes
+)
+
+hc_ordered <- as.hclust(dend_ordered)
+
+# - - - Check the dendrogram's leaf order - - - - - - 
+tree_gene_order <- hc_ordered$labels[hc_ordered$order]
+head(data.frame(
+  gene = tree_gene_order,
+  cluster = cluster_id[tree_gene_order]
+))
+
+# - - - annotate genes to their cluster - - - - - - - - -
+annotation_row <- data.frame(
+  cluster = factor(
+    cluster_id[rownames(x)],
+    levels = cluster_order
+  ),
+  row.names = rownames(x)
+)
+
+
+# - - Set heatmap colour limits - - - - - - - - - - - - -
+lims <- quantile(
+  as.vector(x_ordered),
+  probs = c(0.02, 0.98),
+  na.rm = TRUE
+)
+
 lim <- max(abs(lims))
 if (!is.finite(lim) || lim == 0) lim <- 1
 
 
-
-# - - Plot and save the heatmaps - - - - - - - - - -
+# - - Plot and save the heatmap - - - - - - - - - - - - -
 heatmap_dir <- "../Data/Heatmaps"
 
 hclust_heatmap <- pheatmap::pheatmap(
   x,
-  cluster_rows = hc,       # displays the hierarchical dendrogram
-  cluster_cols = FALSE,    # keeps timepoints in their existing order
+  cluster_rows = hc_ordered,  # show the reordered dendrogram
+  cluster_cols = FALSE,
   annotation_row = annotation_row,
   show_rownames = FALSE,
-  scale = "none",          # displays the original log2 fold changes
+  scale = "none",
   color = colorRampPalette(c("#2166AC", "white", "#B2182B"))(100),
   breaks = seq(-lim, lim, length.out = 101),
-  treeheight_row = 60,
   main = paste("Pep1 vs mock at T21; k =", optimal_k),
   filename = file.path(
     heatmap_dir,

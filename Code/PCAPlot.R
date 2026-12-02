@@ -2,8 +2,8 @@ library(DESeq2)
 library(ggplot2)
 library(stringr)
 
-source("./R/Utils.R")
-source("./R/group_analysis.R")
+source(".Utils.R")
+source("./group_analysis.R")
 
 # - - - Specifying the custom colors for the treatments - - - - -
 treatment_colors <- c("untreated" = "#999999", "mock" = "#159D91", "flg22" = "#D17A35", "nlp24" = "#B05F91", "Pep1" = "#7251A3", "SCOOP10" = "#526A7A")
@@ -12,7 +12,7 @@ treatment_colors <- c("untreated" = "#999999", "mock" = "#159D91", "flg22" = "#D
 plot_dir <- "../Data/analysis_pca" # set this to the directory you want the plots saved to 
 
 # - - - Loading the file/data - - - - - - -
-file <- str_glue("./counts_genes_x_samples.tsv")
+file <- str_glue("../Data/counts_genes_x_samples.tsv")
 my_colData_2 <- build_coldata(file, ref_treatment ="mock", drop_treatments = c("Room1", "Room2")) # select reference and what to drop 
 counts_2  <- load_counts(file, samples = rownames(my_colData_2)) # load counts
 
@@ -42,7 +42,7 @@ percentVar <- round(100 * attr(pca_all_data, "percentVar")) # makes a vector of 
 # - - - - Function to make PCA plots for subsets of the data - - - - -
 make_pca_plot <- function(vsd_subset, plot_title) {
   # Keep the full-data PCA coordinates for only the requested samples
-  pca_data <- pca_all_data[pca_all_data$sample %in% colnames(vsd_subset), drop = FALSE]
+  pca_data <- pca_all_data[pca_all_data$sample %in% colnames(vsd_subset), ,drop = FALSE]
 
   pca_data$time <- factor(pca_data$time, levels = c("t.24", "t.18", "t0", "t0.5", "t2", "t6", "t24"))
 
