@@ -3,7 +3,7 @@ library("apeglm")
 library(EnhancedVolcano)
 library(dplyr)
 
-dds <- readRDS("../Data/Processed/dds_fitted.rds") # directories have to be changed to your own directories
+dds       <- readRDS(str_glue("../Data/PDAMP/dds_object.rds")) # directories have to be changed to your own directories
 # res <- results(dds)
 # print(res)
 
