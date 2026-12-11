@@ -30,17 +30,22 @@ dds_2 <- DESeqDataSetFromMatrix(countData = counts_2, colData = my_colData_2, de
 vsd <- vst(dds_2, blind = TRUE) # blind = TRUE for unbiased comparison
 
 
-# - - - Plot PCA once on all the data - - - - -
+# - - - Plot PCA once - - - - -
 pca_all_data <- suppressMessages(plotPCA(vsd, intgroup = c("treatment", "temperature", "time"), returnData = TRUE, ntop = nrow(vsd))) # ntop = number of genes to use for PCA, default is 500
 
+# Fix axis limits and breaks using all samples
+pc1_breaks <- pretty(range(pca_all_data$PC1, finite = TRUE), n = 5)
+pc2_breaks <- pretty(range(pca_all_data$PC2, finite = TRUE), n = 5)
+
+pc1_limits <- range(pc1_breaks)
+pc2_limits <- range(pc2_breaks)
+
 # plotPCA() returns samples as row names
-pca_all_data$sample <- rownames(pca_all_data) # assigns the sample names to a new column in the PCA data frame
-percentVar <- round(100 * attr(pca_all_data, "percentVar")) # makes a vector of the percentage of variance explained by each principal component
+pca_all_data$sample <- rownames(pca_all_data)
+percentVar <- round(100 * attr(pca_all_data, "percentVar"))
 
 
-
-# - - - - Function to make PCA plots for subsets of the data - - - - -
-make_pca_plot <- function(vsd_subset, plot_title) {
+make_pca_plot <- function(vsd_subset, plot_title) { 
   # Keep the full-data PCA coordinates for only the requested samples
   pca_data <- pca_all_data[pca_all_data$sample %in% colnames(vsd_subset), ,drop = FALSE]
 
@@ -48,6 +53,15 @@ make_pca_plot <- function(vsd_subset, plot_title) {
 
   p <- ggplot(pca_data, aes(x = PC1, y = PC2, color = treatment, shape = temperature, size = time)) +
     geom_point(alpha = 0.85) +
+
+    scale_x_continuous(breaks = pc1_breaks) + # ensures that the axes are consistent across all PCA plots
+    scale_y_continuous(breaks = pc2_breaks) +
+    coord_cartesian(
+      xlim = pc1_limits,
+      ylim = pc2_limits,
+      expand = FALSE
+    ) +
+
     scale_color_manual(values = treatment_colors, drop = FALSE) +
     scale_shape_manual(values = c("T21" = 16, "T28" = 17), drop = FALSE) +
     scale_size_manual(
@@ -55,6 +69,7 @@ make_pca_plot <- function(vsd_subset, plot_title) {
       labels = c("−24 h", "−18 h", "0 h", "30 min", "2 h", "6 h", "24 h"),
       name = "Timepoint",
       drop = FALSE) +
+    
     labs(
       title = plot_title,
       x = paste0("PC1: ", percentVar[1], "% variance"),
@@ -76,9 +91,9 @@ make_pca_plot <- function(vsd_subset, plot_title) {
 # - - - - Making PCA plots for different subsets of the data - - - - -
 
 ### All samples - - - - - - - - - -
-plot <- make_pca_plot(vsd, "PCA of all RNA-seq samples")
+full_plot <- make_pca_plot(vsd, "PCA of all RNA-seq samples")
 
-# plot + facet_wrap(~ time) # able to display a separate plot for each coefficient
+# full_plot + facet_wrap(~ time) # able to display a separate plot for each coefficient
 
 
 ### All samples except untreated - - - - - - - - -

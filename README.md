@@ -14,7 +14,7 @@ This repository provides various files to analyse an RNA-seq dataset.
 
 # Required Packages
 The code for the initial data analysis can be found in https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/tree/main/code/Statistical_Analysis. 
-- For all files it is necessary to have [utils.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/DEA.R) and [DEA.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/utils.R). This is because both the "dds" and "contrasts" as calculated by _DESeq_ and _compute_contrasts_ are loaded as starting data in some of the files. 
+- For all files it is necessary to have [utils.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/DEA.R) and [DEA.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/utils.R). This is because both the "dds" and "contrasts", as calculated by _DESeq_ and _compute_contrasts_ respectively, are loaded as starting data in some of the files. 
     - It is assumed that the starting file is a count table with TAIR12 gene names for running the DEA.R file. 
 
 - For GOEnrichment [group_analysis.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/group_analysis.R) is also required.

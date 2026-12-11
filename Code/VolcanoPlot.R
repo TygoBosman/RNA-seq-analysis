@@ -3,69 +3,60 @@ library("apeglm")
 library(EnhancedVolcano)
 library(dplyr)
 
-dds       <- readRDS(str_glue("../Data/PDAMP/dds_object.rds")) # directories have to be changed to your own directories
-# res <- results(dds)
-# print(res)
-
+contrasts <- readRDS("../Data/PDAMP/contrasts_against_mock.rds")
 outdir <- "./lfcShrink"
+shrink_dir <- "./lfcShrink_contrasts"
+
+# - - - Define the cutoffs for significance - - - - - - - -
+p_cutoff <- 1e-6
+fc_cutoff <- 2
+
 
 # - - All coefficients - - - - - - - - - - - - - -
-coef_names_full <- setdiff(resultsNames(dds), "Intercept")
+contrast_keys <- names(contrasts$results_list)
 
-# Check that these are exact coefficient names in the fitted model
-missing_names <- setdiff(coef_names_full, resultsNames(dds))
-if (length(missing_names) > 0) {
-  stop("These names are not in resultsNames(dds): ",
-       paste(missing_names, collapse = ", "))
-}
+contrast_keys <- contrast_keys[
+  vapply(
+    contrast_keys,
+    function(key) !is.null(contrasts$results_list[[key]]),
+    logical(1)
+  )
+]
 
 # - - - - Shrink the LFC - - - - - - - - - - - - - - - - - - - - -
-# # # Important to note is that lfcShrink takes a long time to run. Only run it for the first time to generate the shrunk LFC results. After that, you can load the saved RDS file and skip this step. # # #
-bp7 <- BiocParallel::SnowParam(workers = 7, type = "SOCK") # using 7 different cores for parallel processing
-
 lfc_trimmed_results <- setNames(
-  vector("list", length(coef_names_full)),
-  coef_names_full
+  vector("list", length(contrast_keys)),
+  contrast_keys
 )
 
-for (i in seq_along(coef_names_full)) {
-  nm <- coef_names_full[i]
-  message("Shrinking ", i, "/", length(coef_names_full), ": ", nm)
+for (nm in contrast_keys) {
+  message("Shrinking contrast: ", nm)
 
-  timing <- system.time({
-    lfc_trimmed_results[[nm]] <- lfcShrink(
-      dds,
-      coef = nm,
-      type = "apeglm", # method for shrinkage, can also use "ashr" or "normal"
-      parallel = TRUE,
-      BPPARAM = bp7,
-      quiet = TRUE
-    )
-  })
+  raw_res <- contrasts$results_list[[nm]]
 
-  print(timing)
+  lfc_trimmed_results[[nm]] <- lfcShrink(
+    dds,
+    res = raw_res,
+    type = "ashr",
+    quiet = TRUE
+  )
 
   safe_name <- gsub("[^A-Za-z0-9_-]", "_", nm)
+
   saveRDS(
     lfc_trimmed_results[[nm]],
-    file.path(outdir, paste0(sprintf("%02d", i), "_", safe_name, ".rds"))
+    file.path(shrink_dir, paste0(safe_name, ".rds"))
   )
 }
 
 saveRDS(
   lfc_trimmed_results,
-  file.path(outdir, "all_lfc_results.rds") # Save the shrunk file
+  file.path(shrink_dir, "all_shrunken_contrast_results.rds")
 )
 
 
 # - - - - - Plot the things - - - - - - - - - - - - - - - -
-p_cutoff <- 1e-6
-fc_cutoff <- 2
-
-plot_dir <- "../Data/Volcano_plots" # output directory for the plots
-
-# Store plot objects in a list so they can also be reused in R
-volcano_plots <- list()
+volcano_plots <- list() # store in a list so they can also be reused in R
 
 # Make an empty dictionary to append the sig hit under the name of compared treatment 
 sig_hit_all <- list()
