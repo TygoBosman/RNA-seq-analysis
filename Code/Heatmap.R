@@ -1,18 +1,31 @@
 library(DESeq2)
 library(pheatmap)
+library(stringr)
 library(NbClust)
 library(mclust)
 library(dendextend)
 
 contrasts <- readRDS(str_glue("../Data/PDAMP/contrasts_against_mock.rds"))
 
-# - - - Starting values - - - - - - - - -
-# grep("Pep1", names(computed_obj$results_list), value = TRUE) # Checks how the treatments are named. Specified by Pep etc.
+# - - - Starting values - - - - - - - - - - - - -
+# grep("Pep1", names(contrasts$results_list), value = TRUE) # Checks how the treatments are named. Specified by Pep1 etc.
 
+# - - - Define datapoints for plotting (reference_id and time_levels can be ignored for the most part) - - - - - - - -
+reference_id <- contrasts$ref_label  # e.g. "mock"
 time_levels <- c("t0.5", "t2", "t6", "t24")
-keys <- paste("T21", "Pep1", time_levels, sep = "__") # Change the treatment tested here to one of the tested treatments (flg22, Pep1, nlp24, SCOOP10)
+temperature_id <- "T21"
+
+treatment_id <- "SCOOP10" # Change the treatment tested here to one of the tested treatments (flg22, Pep1, nlp24, SCOOP10)
+optimal_k <- 4 # as determined by NbCLust, can be any number
+
+# - - - define some names for calculations and file saving - - - - -
+keys <- paste(temperature_id, treatment_id, time_levels, sep = "__")
+contrast_name <- paste(treatment_id, "vs", reference_id, "at", temperature_id)
 
 
+# - - - Extract the results for the specified treatment and temperature - - - - - - - -
+res_by_time <- contrasts$results_list[keys]
+names(res_by_time) <- time_levels
 
 
 # Assemble log2 fold changes and adjusted p-values into genes x time matrices
@@ -27,8 +40,8 @@ padj_mat <- do.call(
 
 rownames(lfc_mat) <- rownames(res_by_time[[1]])
 rownames(padj_mat) <- rownames(res_by_time[[1]])
-colnames(lfc_mat) <- names(coef_by_time)
-colnames(padj_mat) <- names(coef_by_time)
+
+
 
 # Keep genes with finite LFCs at every timepoint
 complete_lfc <- rowSums(is.finite(lfc_mat)) == ncol(lfc_mat)
@@ -74,7 +87,7 @@ x_test <- as.data.frame(x_all[genes_subset, , drop = FALSE])
 
 
 # - - Run NbClust - - - - - - - - - - - - -
-# # # Important to note is that NbClust takes a long time to run. Only run it for the first time to determine the optimal number of clusters. After that, you can set the optimal number of clusters in the code below and skip this step. # # #
+# # # Important to note is that NbClust takes a long time to run. Only run it for the first time to determine the optimal number of clusters. After that, you can set the optimal number of clusters and skip this step. # # #
 set.seed(1)
 nb_subset <- NbClust(
   data = x_test,
@@ -89,7 +102,6 @@ print(nb_subset$Best.nc)
 
 
 # - - Hierarchical clustering - - - - - - - - - - - - - -
-optimal_k <- 6 # depends on the data (the treatment run through NbClust). Can be changed to any number of clusters you want to test.
 
 # cluster_input: genes in rows, timepoints in columns
 x <- as.matrix(cluster_input)
@@ -102,7 +114,6 @@ gene_clusters <- cutree(hc, k = optimal_k)
 names(gene_clusters) <- rownames(x)
 
 cluster_id <- gene_clusters[rownames(x)]
-
 
 # - - Calculate each cluster's direction - - - - - - - - -
 cluster_profiles <- aggregate(
@@ -187,14 +198,13 @@ annotation_row <- data.frame(
 
 # - - Set heatmap colour limits - - - - - - - - - - - - -
 lims <- quantile(
-  as.vector(x_ordered),
+  as.vector(x),
   probs = c(0.02, 0.98),
   na.rm = TRUE
 )
 
 lim <- max(abs(lims))
 if (!is.finite(lim) || lim == 0) lim <- 1
-
 
 # - - Plot and save the heatmap - - - - - - - - - - - - -
 heatmap_dir <- "../Data/Heatmaps"
@@ -208,9 +218,18 @@ hclust_heatmap <- pheatmap::pheatmap(
   scale = "none",
   color = colorRampPalette(c("#2166AC", "white", "#B2182B"))(100),
   breaks = seq(-lim, lim, length.out = 101),
-  main = paste("Pep1 vs mock at T21; k =", optimal_k),
+  main = paste0(paste(treatment_id, "vs", reference_id, "at", temperature_id), "; k = ", optimal_k),
   filename = file.path(
     heatmap_dir,
-    "hclust_Pep1_vs_mock_T21_hierarchical_heatmap.png"
+    paste0("hclust_", gsub("[^A-Za-z0-9_-]+", "_", contrast_name), "_k", optimal_k, ".png")
   )
 )
+
+
+# - - - Create a data frame with gene names and their assigned clusters for further analyses - - - - -
+cluster_assignments <- data.frame(
+  gene = names(gene_clusters),
+  cluster = unname(gene_clusters)
+)
+assignment_file <- str_glue("../Data/Heatmaps/gene_cluster_assignments_{contrast_name}_k{optimal_k}.rds")
+saveRDS(cluster_assignments, file = assignment_file)
