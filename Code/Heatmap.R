@@ -182,10 +182,24 @@ dend_ordered <- dendextend::rotate(
 )
 
 
-# # Flips the root of the dendrogram (only needed if visual inspection shows that the dendrogram is better flipped)
-# tmp <- dend_ordered[[1]]
-# dend_ordered[[1]] <- dend_ordered[[2]]
-# dend_ordered[[2]] <- tmp
+# - - - Function to swap the order of branches at a specified path in the dendrogram - - - -
+swap_at_path <- function(dend, path) { 
+  if (length(path) == 0L) {
+    if (length(dend) < 2L) stop("Path points to a leaf, not a branch.")
+    tmp <- dend[[1]]
+    dend[[1]] <- dend[[2]]
+    dend[[2]] <- tmp
+    return(dend)
+  }
+
+  i <- path[1]
+  dend[[i]] <- swap_at_path(dend[[i]], path[-1])
+  dend
+}
+
+# dend_ordered <- swap_at_path(dend_ordered, path = c(2L)) # rotate the root of the branch at path specified (integer(0) gives the root)
+
+
 
 hc_ordered <- as.hclust(dend_ordered)
 
