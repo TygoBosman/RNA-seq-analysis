@@ -33,7 +33,7 @@ The heatmap file supplies code that takes the calculated contrasts and generates
 - The current code generates a heatmap for all (significant) genes over time relative to the mock 
 All genes in the entire dataset will be used to generate the heatmap
 The optimal number of clusters is calculated with NbClust on the top 500 genes with most variance.
-- Important to note: NbClust provides a list of optimal cluster numbers, with the optimal number being the one selected for by the most tests. However, I have observed that "2" clusters seemed selected for the most in my dataset. I have therefore chosen to use the second most chosen optimal cluster number more often (which was 7 or 8).
+- Important to note: NbClust provides a list of optimal cluster numbers, with the optimal number being the one selected for by the most tests. However, I have observed that "2" clusters seemed selected for the most in my dataset. I have therefore chosen to use the second most chosen optimal cluster number more often (which around 7 usually).
 
 The optimal number of clusters can then be specified after which classical hierarchical clustering is applied to the data and a heatmap is generated.
 The heatmap is ordered based on the "direction", this being if the cluster is overall always higher, mixed or lower expressed compared to the mock. 
