@@ -17,11 +17,21 @@ selected_keys <- c(
   "T21__flg22__t24"
 )
 
+# - - - Later check the specific genes that overlap in the selected contrasts - - - - - - - -
+keys_to_compare <- c(
+  "T21__flg22__t0.5",
+  "T21__flg22__t2",
+  "T21__flg22__t6",
+  "T21__flg22__t24"
+) # Choose the keys whose overlap you want
+
+
 # - - - Make a safe filename label for the group of contrasts
 reference_id <- contrasts$ref_label
 temperature_id <- "T21"
 treatment_id <- "flg22"
-f
+
+
 contrast_name <- paste(
   temperature_id,
   treatment_id,
@@ -53,7 +63,7 @@ shrunken_res_by_time <- lapply(res_by_time, function(res) {
   lfcShrink(
     dds,
     res = res,
-    type = "ashr",
+    type = "ashr", # ashr is used to shrink the coefficients
     quiet = TRUE
   )
 })
@@ -132,6 +142,8 @@ make_venn <- function(gene_sets, direction) {
       x = gene_sets,
       filename = filename,
 
+      # category.names = selected_keys, # Labels each circle with its selected contrast key, useful for treatment comparisons
+
       main = paste0(
         direction_title,
         " DEGs: ", treatment_id, " vs ", reference_id,
@@ -176,3 +188,20 @@ make_venn <- function(gene_sets, direction) {
 # - - - Make your venn diagrams for upregulated and downregulated DEGs - - - - - - -
 make_venn(up_sets, "up")
 make_venn(down_sets, "down")
+
+
+
+# - - - Get the overlapping genes for the selected contrasts (earlier specified) - - - - - - -
+# Match list names to the contrast keys, in the same order
+names(up_sets) <- selected_keys
+names(down_sets) <- selected_keys
+
+# Get genes common to all selected sets
+common_up <- Reduce(intersect, up_sets[keys_to_compare])
+common_down <- Reduce(intersect, down_sets[keys_to_compare])
+
+# Print the counts and gene IDs
+cat("Common upregulated genes:", length(common_up), "\n")
+print(common_up)
+cat("Common downregulated genes:", length(common_down), "\n")
+print(common_down)

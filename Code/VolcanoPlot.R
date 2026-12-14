@@ -37,7 +37,7 @@ for (nm in contrast_keys) {
   lfc_trimmed_results[[nm]] <- lfcShrink(
     dds,
     res = raw_res,
-    type = "ashr",
+    type = "ashr", # ashr is used to shrink the coefficients
     quiet = TRUE
   )
 
