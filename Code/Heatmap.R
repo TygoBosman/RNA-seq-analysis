@@ -6,6 +6,7 @@ library(mclust)
 library(dendextend)
 
 contrasts <- readRDS(str_glue("../Data/PDAMP/contrasts_against_mock.rds"))
+heatmap_dir <- "../Data/Heatmaps"
 
 # - - - Starting values - - - - - - - - - - - - -
 # grep("Pep1", names(contrasts$results_list), value = TRUE) # Checks how the treatments are named. Specified by Pep1 etc.
@@ -18,7 +19,9 @@ temperature_id <- "T21"
 treatment_id <- "SCOOP10" # Change the treatment tested here to one of the tested treatments (flg22, Pep1, nlp24, SCOOP10)
 optimal_k <- 4 # as determined by NbCLust, can be any number
 
-# - - - define some names for calculations and file saving - - - - -
+
+
+# - - - Define names for calculations and file saving - - - - -
 keys <- paste(temperature_id, treatment_id, time_levels, sep = "__")
 contrast_name <- paste(treatment_id, "vs", reference_id, "at", temperature_id)
 
@@ -26,7 +29,6 @@ contrast_name <- paste(treatment_id, "vs", reference_id, "at", temperature_id)
 # - - - Extract the results for the specified treatment and temperature - - - - - - - -
 res_by_time <- contrasts$results_list[keys]
 names(res_by_time) <- time_levels
-
 
 # Assemble log2 fold changes and adjusted p-values into genes x time matrices
 lfc_mat <- do.call(
@@ -68,7 +70,7 @@ cluster_input <- as.data.frame(lfc_eligible[selected_genes, , drop = FALSE], che
 
 
 
-# - - Check the number of clusters that is optimal - - - - - - -
+# - - - Check the number of clusters that is optimal - - - - - - -
 x_all <- as.matrix(lfc_eligible)
 finite_rows <- apply(x_all, 1, function(x) all(is.finite(x)))
 x_all <- x_all[finite_rows, , drop = FALSE]
@@ -80,13 +82,13 @@ names(gene_var_all) <- rownames(x_all)
 pool_size <- min(2000L, nrow(x_all))
 gene_pool <- names(sort(gene_var_all, decreasing = TRUE))[seq_len(pool_size)]
 
-# Draw a different subset of 500 genes
+# Draw a random subset of genes from the pool for testing the optimal clustering number
 set.seed(101)  # controls which genes are sampled
 genes_subset <- sample(gene_pool, min(500L, length(gene_pool))) # able to change test pool size by editing the 500L number here
 x_test <- as.data.frame(x_all[genes_subset, , drop = FALSE])
 
 
-# - - Run NbClust - - - - - - - - - - - - -
+# - - - Run NbClust - - - - - - - - - - - - -
 # # # Important to note is that NbClust takes a long time to run. Only run it for the first time to determine the optimal number of clusters. After that, you can set the optimal number of clusters and skip this step. # # #
 set.seed(1)
 nb_subset <- NbClust(
@@ -101,7 +103,7 @@ print(nb_subset$Best.nc)
 
 
 
-# - - Hierarchical clustering - - - - - - - - - - - - - -
+# - - - Hierarchical clustering - - - - - - - - - - - - - -
 
 # cluster_input: genes in rows, timepoints in columns
 x <- as.matrix(cluster_input)
@@ -115,7 +117,7 @@ names(gene_clusters) <- rownames(x)
 
 cluster_id <- gene_clusters[rownames(x)]
 
-# - - Calculate each cluster's direction - - - - - - - - -
+# - - - Calculate each cluster's direction - - - - - - - - -
 cluster_profiles <- aggregate(
   as.data.frame(x),
   by = list(cluster = as.integer(cluster_id)),
@@ -136,7 +138,9 @@ cluster_profiles$direction <- apply(profile_matrix, 1, function(profile) {
   }
 })
 
-# - - - Change the order of the clusters in the heatmap - - - - -
+
+
+# - - - Assign directions (expression relative to the mock) to the clusters - - - - -
 direction_levels <- c(
   "always upregulated",
   "mixed",
@@ -159,7 +163,7 @@ cluster_profiles <- cluster_profiles[
 cluster_order <- cluster_profiles$cluster
 
 
-# - - Order genes by direction, then by cluster - - - - -
+# - - - Builds tree with order from before - - - - -
 tree_gene_order <- rownames(x)[hc$order] # Preserve the hierarchical tree order within each cluster
 
 ordered_genes <- unlist(
@@ -169,7 +173,7 @@ ordered_genes <- unlist(
   use.names = FALSE
 )
 
-# - - Rotate dendrogram branches to follow the specified order - - - -
+# - - - Rotate dendrogram branches to follow the specified order - - - -
 dend <- as.dendrogram(hc)
 
 dend_ordered <- dendextend::rotate(
@@ -177,7 +181,21 @@ dend_ordered <- dendextend::rotate(
   order = ordered_genes
 )
 
+
+# # Flips the root of the dendrogram (only needed if visual inspection shows that the dendrogram is better flipped)
+# tmp <- dend_ordered[[1]]
+# dend_ordered[[1]] <- dend_ordered[[2]]
+# dend_ordered[[2]] <- tmp
+
 hc_ordered <- as.hclust(dend_ordered)
+
+# - - - Print the cluster and assigned direction - - - - - -
+print(
+  cluster_profiles[
+    order(cluster_profiles$cluster),
+    c("cluster", "direction")
+  ]
+)
 
 # - - - Check the dendrogram's leaf order - - - - - - 
 tree_gene_order <- hc_ordered$labels[hc_ordered$order]
@@ -185,6 +203,8 @@ head(data.frame(
   gene = tree_gene_order,
   cluster = cluster_id[tree_gene_order]
 ))
+
+
 
 # - - - annotate genes to their cluster - - - - - - - - -
 annotation_row <- data.frame(
@@ -196,7 +216,7 @@ annotation_row <- data.frame(
 )
 
 
-# - - Set heatmap colour limits - - - - - - - - - - - - -
+# - - - Set heatmap colour limits - - - - - - - - - - - - -
 lims <- quantile(
   as.vector(x),
   probs = c(0.02, 0.98),
@@ -206,9 +226,9 @@ lims <- quantile(
 lim <- max(abs(lims))
 if (!is.finite(lim) || lim == 0) lim <- 1
 
-# - - Plot and save the heatmap - - - - - - - - - - - - -
-heatmap_dir <- "../Data/Heatmaps"
 
+
+# - - - Plot and save the heatmap - - - - - - - - - - - - -
 hclust_heatmap <- pheatmap::pheatmap(
   x,
   cluster_rows = hc_ordered,  # show the reordered dendrogram

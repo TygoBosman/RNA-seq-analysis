@@ -41,7 +41,7 @@ The heatmap is ordered based on the "direction", this being if the cluster is ov
 The PCA plot code provides code for generating PCA plots based on count data. 
 - Important to note: The PCA plot uses the variance stabilized transformed counts and as such requires a different input than the "dds" supplied by [DEA.R](https://github.com/JordiAlonsoEsteve/RNAseqAnalysisWorkshop/blob/main/code/Statistical_Analysis/DEA.R).
 
-The PCA is plotted only once, if any of the coefficients want to be removed for easier visualization of the data, this can be specified using the way shown at the bottom. 
+The PCA is plotted only once, if any of the coefficients want to be removed for easier visualization of the data, this can be specified using the way shown at the end of the file. The axes are also fixed so removed datapoints will not change the layout/separation of the other points. 
 
 ## Scree Plot 
 The Scree plot plots the variance explained by each principle component. Each principle component is plotted by variance explained as a barplot. 
@@ -51,10 +51,12 @@ The Scree plot plots the variance explained by each principle component. Each pr
 The Venn diagram code draws a venn diagram displaying DEGs for four different conditions. 
 The DEGs are split between (significantly) up- and down-regulated genes. After which, the plots are generated. 
 - Important to note: the "futile.logger" lines are only there so your terminal does not get clogged by messages following plot generation.
+- The data is shrunken using "ashr" on the coefficients. More information can be found under _Volcano plot_.
 
 ## Volcano Plot
 The volcano plot file shrinks the Log2FC data reducing the impact of extreme fold changes, improving the reliability of the results. 
-- "apeglm" is used as the shrinkage method, but "ashr" gives similar results
+- "ashr" is used as shrinkage method on the coefficients instead of "apeglm", this is because "apeglm" does not support shrinkage of coefficients. If "apeglm" is still used, it is recommended to parallelize the process as the shrinkage takes a long time to run.
+    - For more information on the shrinkage methods see [Heavy-tailed prior distributions for sequence count data: removing the noise and preserving large differences](https://academic.oup.com/bioinformatics/article/35/12/2084/5159452)
 
 Next you loop over the entire dataset and create the volcano plots for each condition separately.
 Some extra options include:
